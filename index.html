@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USD/TWD 換匯比價</title>
+<meta name="claude:search" content="美元兌台幣換匯比價看板，每 30 分鐘記錄兆豐、玉山、台新 Richart、國泰世華、LINE Bank、元大的買進與賣出匯率（含網銀與數位優惠價）。以啞鈴圖比較各銀行價差、試算換匯金額差多少台幣，並以折線圖顯示匯率走勢。類似銀行匯率看板或匯率比價網站。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a money tool read in seconds before a trade
+   IDEA a Swiss station departure board, but for bank quotes: strict rows, hanging numerals
+   PICTURE dumbbell rows on one shared rate axis, bank buy and sell per bank, best marked red
+   COLOUR white / black, signal red for the winner, five fixed series hues for the trend
+   TYPE Archivo wide 800 for numerals + Noto Sans TC for text
+   LAYOUT verdict figures across the top, board + calculator below, trend band last; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mut:light-dark(#666,#9c9c9c);--rule:light-dark(#e3e3e3,#2a2a2a);--red:light-dark(#e4002b,#ff4d5e);--soft:light-dark(#f5f5f5,#191919);
+--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:Archivo,"Noto Sans TC",sans-serif;font-variation-settings:"wdth" 112;font-variant-numeric:tabular-nums;white-space:nowrap}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-top:8px solid var(--ink);padding-bottom:12px}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.08;letter-spacing:-.02em;margin:0 0 6px;font-weight:900;text-wrap:balance}
+h2{font-size:22px;margin:0 0 4px;font-weight:700}
+.meta{color:var(--mut);font-size:14px;margin:0}
+.meta b{color:var(--ink);font-weight:500}
+.mrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.rbtn{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:8px 18px;border-radius:6px;border:1.5px solid var(--red);background:var(--red);color:#fff;cursor:pointer}
+.rbtn:disabled{background:transparent;color:var(--mut);border-color:var(--rule);cursor:default}
+.rbtn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0;border-top:2px solid var(--ink);margin-top:20px}
+.v{padding:18px 0 18px;border-bottom:1px solid var(--rule)}
+.verdict .v+.v{border-left:1px solid var(--rule);padding-left:24px}
+@media(max-width:720px){.verdict .v+.v{border-left:0;padding-left:0}}
+.v .lab{font-size:15px;color:var(--mut)}
+.v .big{font-size:clamp(40px,6vw,68px);font-weight:800;line-height:1;margin:6px 0 6px;letter-spacing:-.02em}
+.v .big small{font-size:.38em;font-weight:600;margin-left:10px;color:var(--red);font-family:"Noto Sans TC",sans-serif;letter-spacing:0}
+.v .sub{font-size:15px}
+.v .sub .num{font-weight:700}
+.ctrls{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin:8px 0 18px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{font:inherit;font-size:15px;background:transparent;color:var(--ink);border:0;padding:9px 16px;min-height:44px;cursor:pointer}
+.seg button+button{border-left:1.5px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+label.amt{display:flex;align-items:center;gap:8px;font-size:15px}
+label.amt input{font:600 16px Archivo,sans-serif;width:9em;padding:9px 10px;min-height:44px;border:1.5px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right}
+.board{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px}
+@media(max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+.db{position:relative}
+.axis{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-left:var(--lw);border-bottom:1px solid var(--rule);padding-bottom:4px}
+.row{display:grid;grid-template-columns:var(--lw) minmax(0,1fr);align-items:center;min-height:64px;border-bottom:1px solid var(--rule)}
+.db{--lw:118px}
+@media(max-width:520px){.db{--lw:84px}}
+.row .bk{font-weight:700;font-size:15px;line-height:1.2}
+.row .bk small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.track{position:relative;height:64px}
+.track .grid{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
+.bar{position:absolute;top:31px;height:2px;background:var(--mut);opacity:.6}
+.dot{position:absolute;top:25px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 2px var(--ink);background:var(--bg)}
+.dot.ask{background:var(--ink)}
+.dot.best{box-shadow:0 0 0 2px var(--red);background:var(--red)}
+.dot.bid.best{background:var(--bg)}
+.tag{position:absolute;font-size:13px;transform:translateX(-50%);white-space:nowrap}
+.tag.t{top:2px}.tag.b{top:42px}
+.tag.best{color:var(--red);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px;border:2px solid var(--ink)}
+.legend i.f{background:var(--ink)}.legend i.r{background:var(--red);border-color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-weight:500;color:var(--mut);font-size:13px;text-align:right;padding:6px 8px;border-bottom:2px solid var(--ink);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid var(--rule);text-align:right}
+td.best{color:var(--red);font-weight:700}
+td.na{color:var(--mut)}
+caption{caption-side:top;text-align:left;font-weight:700;font-size:17px;padding-bottom:6px}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+.trendband{background:var(--soft)}
+.fig{position:relative;height:clamp(300px,38vw,420px);margin-top:10px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Archivo,"Noto Sans TC",sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--soft);stroke-width:4px}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--ink);border-radius:6px;padding:8px 10px;font-size:13px;line-height:1.5;display:none;z-index:2;min-width:150px}
+.tip b{display:block}
+.tip span{display:flex;justify-content:space-between;gap:12px}
+.tip i{display:inline-block;width:10px;height:3px;margin-right:6px;vertical-align:3px}
+.sw{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:6px}
+.sw i{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-align:4px}
+.empty{padding:28px;border:1.5px dashed var(--rule);color:var(--mut);text-align:center}
+footer{font-size:13px;color:var(--mut)}
+footer a{color:var(--ink)}
+footer ul{padding-left:18px;margin:6px 0}
+@media(max-width:600px){th,td{padding:8px 4px}table{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1 id="title">美元換匯：六家銀行即時比價</h1>
+  <div class="mrow"><p class="meta" id="meta">載入中…</p><button id="refresh" class="rbtn" type="button">重新載入</button><a id="ghrun" class="meta" href="#" hidden>立即抓取（GitHub Actions → Run workflow）</a><span id="rmsg" class="meta" role="status"></span></div>
+  <div class="verdict" id="verdict"></div>
+</div></header>
+
+<main>
+<section class="band" style="padding-top:8px"><div class="wrap">
+  <div class="ctrls">
+    <label class="amt" for="amt">換匯金額 <input id="amt" type="number" inputmode="decimal" min="1" step="1000" value="100000"> 美元</label>
+  </div>
+  <div class="board">
+    <div>
+      <h2>各銀行買進／賣出價位</h2>
+      <p class="note" style="margin:0 0 10px">同一條數線上比較：左點＝銀行買進（你賣美元），右點＝銀行賣出（你買美元）。兩點越近，價差越小。</p>
+      <div class="db" id="db"></div>
+      <div class="legend"><span><i></i>銀行買進</span><span><i class="f"></i>銀行賣出</span><span><i class="r"></i>該方向最划算</span></div>
+    </div>
+    <div class="scroll">
+      <table id="tbl"></table>
+      <p class="note" id="tnote"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band trendband"><div class="wrap">
+  <h2 id="ttitle">走勢</h2>
+  <div class="ctrls" style="margin-bottom:4px">
+    <div class="seg" role="group" aria-label="方向">
+      <button id="d-ask" data-d="ask" aria-pressed="true">銀行賣出（買美元）</button>
+      <button id="d-bid" data-d="bid" aria-pressed="false">銀行買進（賣美元）</button>
+    </div>
+    <div class="seg" role="group" aria-label="期間">
+      <button id="r-24" data-r="24" aria-pressed="false">24 小時</button>
+      <button id="r-168" data-r="168" aria-pressed="true">7 天</button>
+      <button id="r-720" data-r="720" aria-pressed="false">30 天</button>
+    </div>
+  </div>
+  <div class="sw" id="sw"></div>
+  <div class="fig" id="fig"><svg id="svg" role="img" aria-label="各銀行匯率走勢折線圖"></svg><div class="tip" id="tip"></div></div>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">
+  <p><b>資料說明</b></p>
+  <ul>
+    <li>由 GitHub Actions 每 30 分鐘自動抓取各銀行官網匯率並存入 data/rates.json（保留 60 天）；頁面每 5 分鐘自動重新載入。要馬上抓一次，可到 repo 的 Actions 頁按「Run workflow」，約 1 分鐘後按「重新載入」。</li>
+    <li>各銀行採用的匯率：兆豐＝即期牌告；玉山＝網銀/App 優惠匯率；台新 Richart＝Richart 匯率；國泰世華＝數位通路優惠匯率；LINE Bank＝即期牌告；元大＝數位通路優惠（即期牌告加減官網公告的美元最佳讓分，目前 3 分）。</li>
+    <li>牌告匯率僅供參考，實際成交以各銀行交易當下報價為準；台北匯市 09:00–16:00 以外價差可能較大。</li>
+    <li>來源：<a href="https://www.megabank.com.tw/personal/savings/foreign-service/forex">兆豐</a>、<a href="https://www.esunbank.com/zh-tw/personal/deposit/rate/forex/foreign-exchange-rates">玉山</a>、<a href="https://richart.tw/TSDIB_RichartWeb/foreign-currency/demand-deposit">台新 Richart</a>、<a href="https://www.cathaybk.com.tw/cathaybk/personal/product/deposit/currency-billboard/">國泰世華</a>、<a href="https://www.linebank.com.tw/board-rate/exchange-rate">LINE Bank</a>、<a href="https://www.yuantabank.com.tw/bankwebIMG/event/Bank_Act2022/forex/index.html">元大</a></li>
+  </ul>
+</div></footer>
+
+<script>
+{
+const BANKS=[["mega","兆豐銀行","--s1"],["esun","玉山銀行","--s2"],["richart","台新 Richart","--s3"],["cathay","國泰世華","--s4"],["line","LINE Bank","--s5"],["yuanta","元大銀行","--s6"]];
+const NAME=Object.fromEntries(BANKS.map(b=>[b[0],b[1]]));
+const st={rows:[],mode:"online",dir:"ask",range:168,amt:100000};
+try{const s=JSON.parse(localStorage.getItem("usdtwd2")||"{}");Object.assign(st,{mode:s.mode||st.mode,dir:s.dir||st.dir,range:[24,168,720].includes(s.range)?s.range:st.range,amt:s.amt||st.amt})}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const n=v=>typeof v==="number"&&isFinite(v)?v:null;
+const fx=(v,d=3)=>v==null?"—":v.toFixed(d);
+const nt=v=>"NT$"+Math.round(v).toLocaleString("zh-TW");
+const save=()=>{try{localStorage.setItem("usdtwd2",JSON.stringify({mode:st.mode,dir:st.dir,range:st.range,amt:st.amt}))}catch(e){}};
+function pick(b){if(!b||n(b.bid)==null)return null;return{bid:n(b.bid),ask:n(b.ask),tag:b.kind||""}}
+function fmtTime(iso){const d=new Date(iso);if(isNaN(d))return"—";return d.toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false})}
+
+function renderNow(){
+  const last=st.rows[st.rows.length-1];
+  if(!last){$("meta").textContent="尚無資料：第一筆會在下一次整點更新後出現。";$("verdict").innerHTML="";$("db").innerHTML='<div class="empty">尚無資料</div>';$("tbl").innerHTML="";return}
+  const errs=Object.keys(last.errors||{}).map(k=>NAME[k]||k);
+  $("meta").innerHTML="最後更新 <b>"+esc(fmtTime(last.ts))+"</b>　每 30 分鐘自動更新　共 "+st.rows.length+" 筆紀錄"+(errs.length?"　<span style='color:var(--red)'>本次未取得："+esc(errs.join("、"))+"</span>":"");
+  const L=BANKS.map(([k,name])=>({k,name,...(pick(last.banks?.[k])||{})})).filter(x=>x.bid!=null&&x.ask!=null);
+  const miss=BANKS.filter(([k])=>!L.find(x=>x.k===k)).map(b=>b[1]);
+  if(!L.length){$("verdict").innerHTML="";$("db").innerHTML='<div class="empty">此類別沒有資料</div>';$("tbl").innerHTML="";return}
+  const bestAsk=L.reduce((a,b)=>b.ask<a.ask?b:a),worstAsk=L.reduce((a,b)=>b.ask>a.ask?b:a);
+  const bestBid=L.reduce((a,b)=>b.bid>a.bid?b:a),worstBid=L.reduce((a,b)=>b.bid<a.bid?b:a);
+  const A=st.amt;
+  $("title").textContent=bestAsk.k===bestBid.k?"現在買賣美元都選 "+bestAsk.name:"買美元選 "+bestAsk.name+"，賣美元選 "+bestBid.name;
+  $("verdict").innerHTML=
+   '<div class="v"><div class="lab">買美元（台幣換美元）　銀行賣出最低</div><div class="big num">'+fx(bestAsk.ask)+'<small>'+esc(bestAsk.name)+'</small></div><div class="sub">換 '+A.toLocaleString("zh-TW")+' 美元付 <span class="num">'+nt(bestAsk.ask*A)+'</span>，比最貴的'+esc(worstAsk.name)+'省 <span class="num">'+nt((worstAsk.ask-bestAsk.ask)*A)+'</span></div></div>'+
+   '<div class="v"><div class="lab">賣美元（美元換台幣）　銀行買進最高</div><div class="big num">'+fx(bestBid.bid)+'<small>'+esc(bestBid.name)+'</small></div><div class="sub">'+A.toLocaleString("zh-TW")+' 美元可換 <span class="num">'+nt(bestBid.bid*A)+'</span>，比最差的'+esc(worstBid.name)+'多 <span class="num">'+nt((bestBid.bid-worstBid.bid)*A)+'</span></div></div>';
+  // dumbbell
+  let lo=Math.min(...L.map(x=>x.bid)),hi=Math.max(...L.map(x=>x.ask));const pad=(hi-lo)*.08||.05;lo-=pad;hi+=pad;
+  const step=[.01,.02,.05,.1,.2,.5,1].find(s=>(hi-lo)/s<=6)||1;const ticks=[];for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)ticks.push(+t.toFixed(3));
+  const P=v=>((v-lo)/(hi-lo)*100).toFixed(2)+"%";
+  const srt=[...L].sort((a,b)=>(a.ask-a.bid)-(b.ask-b.bid));
+  $("db").innerHTML='<div class="axis" style="position:relative;height:20px;display:block">'+ticks.map(t=>'<span class="num" style="position:absolute;left:'+P(t)+';transform:translateX(-50%)">'+t.toFixed(step<.1?2:1)+'</span>').join("")+'</div>'+
+   srt.map(x=>'<div class="row"><div class="bk">'+esc(x.name)+'<small>'+esc(x.tag)+'・價差 <span class="num">'+fx(x.ask-x.bid)+'</span></small></div><div class="track">'+
+    ticks.map(t=>'<div class="grid" style="left:'+P(t)+'"></div>').join("")+
+    '<div class="bar" style="left:'+P(x.bid)+';width:calc('+P(x.ask)+' - '+P(x.bid)+')"></div>'+
+    '<span class="tag t num'+(x===bestBid?" best":"")+'" style="left:'+P(x.bid)+'">'+fx(x.bid)+'</span>'+
+    '<span class="tag b num'+(x===bestAsk?" best":"")+'" style="left:'+P(x.ask)+'">'+fx(x.ask)+'</span>'+
+    '<div class="dot bid'+(x===bestBid?" best":"")+'" style="left:'+P(x.bid)+'" title="'+esc(x.name)+' 買進 '+fx(x.bid)+'"></div>'+
+    '<div class="dot ask'+(x===bestAsk?" best":"")+'" style="left:'+P(x.ask)+'" title="'+esc(x.name)+' 賣出 '+fx(x.ask)+'"></div>'+
+   '</div></div>').join("");
+  // table
+  const byAsk=[...L].sort((a,b)=>a.ask-b.ask);
+  $("tbl").innerHTML='<caption>換 '+A.toLocaleString("zh-TW")+' 美元，各家差多少</caption><thead><tr><th>銀行</th><th>買進</th><th>賣出</th><th>買美元付</th><th>多付</th><th>賣美元拿</th><th>少拿</th></tr></thead><tbody>'+
+   byAsk.map(x=>'<tr><td>'+esc(x.name)+'</td><td class="num'+(x===bestBid?" best":"")+'">'+fx(x.bid)+'</td><td class="num'+(x===bestAsk?" best":"")+'">'+fx(x.ask)+'</td><td class="num">'+nt(x.ask*A)+'</td><td class="num'+(x===bestAsk?" best":"")+'">'+(x===bestAsk?"最低":Math.round((x.ask-bestAsk.ask)*A)?"+"+Math.round((x.ask-bestAsk.ask)*A).toLocaleString("zh-TW"):"同價")+'</td><td class="num">'+nt(x.bid*A)+'</td><td class="num'+(x===bestBid?" best":"")+'">'+(x===bestBid?"最高":Math.round((bestBid.bid-x.bid)*A)?"−"+Math.round((bestBid.bid-x.bid)*A).toLocaleString("zh-TW"):"同價")+'</td></tr>').join("")+
+   (miss.length?'<tr><td class="na" colspan="7">'+esc(miss.join("、"))+'：本次未取得</td></tr>':"")+'</tbody>';
+  $("tnote").textContent="依銀行賣出由低到高排序。各銀行公告價，未含手續費。";
+}
+
+const svg=$("svg"),fig=$("fig"),tip=$("tip");let pts=null;
+function drawTrend(){
+  const W=fig.clientWidth,H=fig.clientHeight;const d=st.dir;
+  $("ttitle").textContent=(d==="ask"?"銀行賣出（買美元價）":"銀行買進（賣美元價）")+"走勢";
+  $("sw").innerHTML=BANKS.map(([k,nm,c])=>'<span><i style="background:var('+c+')"></i>'+esc(nm)+'</span>').join("");
+  const now=Date.now(),from=now-st.range*3600e3;
+  const R=st.rows.filter(r=>+new Date(r.ts)>=from);
+  if(R.length<2){svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" text-anchor="middle">累積 2 筆以上資料後顯示走勢（目前 '+R.length+' 筆）</text>';pts=null;return}
+  const S=BANKS.map(([k,nm,c])=>({k,nm,c,p:R.map(r=>{const v=pick(r.banks?.[k]);return{t:+new Date(r.ts),v:v?v[d]:null}}).filter(p=>p.v!=null)})).filter(s=>s.p.length);
+  const all=S.flatMap(s=>s.p.map(p=>p.v));let lo=Math.min(...all),hi=Math.max(...all);const pd=(hi-lo)*.1||.02;lo-=pd;hi+=pd;
+  const t0=Math.min(...R.map(r=>+new Date(r.ts))),t1=Math.max(...R.map(r=>+new Date(r.ts)));
+  const m={l:52,r:W<520?12:96,t:14,b:28};const X=t=>m.l+(t-t0)/(t1-t0||1)*(W-m.l-m.r),Y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b);
+  const step=[.005,.01,.02,.05,.1,.2,.5,1].find(s=>(hi-lo)/s<=5)||1;let g="";
+  for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--rule)"/><text x="'+(m.l-8)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v.toFixed(step<.01?3:2)+'</text>'}
+  const nx=W<520?3:6;for(let i=0;i<=nx;i++){const t=t0+(t1-t0)*i/nx;const dt=new Date(t);const lab=st.range<=24?dt.getHours()+":00":(dt.getMonth()+1)+"/"+dt.getDate()+(st.range<=168?" "+dt.getHours()+"時":"");g+='<text x="'+X(t)+'" y="'+(H-6)+'" text-anchor="'+(i===0?"start":i===nx?"end":"middle")+'">'+lab+'</text>'}
+  const ends=S.map(s=>({s,y:Y(s.p[s.p.length-1].v)})).sort((a,b)=>a.y-b.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<16)ends[i].y=ends[i-1].y+16;
+  g+=S.map(s=>'<path d="'+s.p.map((p,i)=>(i?"L":"M")+X(p.t).toFixed(1)+","+Y(p.v).toFixed(1)).join("")+'" fill="none" stroke="var('+s.c+')" stroke-width="2" stroke-linejoin="round"/>').join("");
+  if(W>=520)g+=ends.map(e=>'<text x="'+(W-m.r+8)+'" y="'+(e.y+4)+'" style="fill:var(--ink)">'+esc(e.s.nm)+'</text>').join("");
+  g+='<line id="xh" y1="'+m.t+'" y2="'+(H-m.b)+'" stroke="var(--ink)" stroke-width="1" style="display:none"/><g id="hd"></g><rect x="'+m.l+'" y="0" width="'+Math.max(0,W-m.l-m.r)+'" height="'+H+'" fill="transparent" id="hit"/>';
+  svg.innerHTML=g;pts={R,S,X,Y,m,W,H};
+}
+function hover(e){if(!pts)return;const {R,S,X,Y,W}=pts;const bx=svg.getBoundingClientRect();const x=e.clientX-bx.left;
+  let bi=0,bd=1e9;R.forEach((r,i)=>{const dd=Math.abs(X(+new Date(r.ts))-x);if(dd<bd){bd=dd;bi=i}});
+  const r=R[bi],t=+new Date(r.ts),xp=X(t);const xh=document.getElementById("xh");xh.setAttribute("x1",xp);xh.setAttribute("x2",xp);xh.style.display="";
+  const vals=S.map(s=>{const v=pick(r.banks?.[s.k]);return{s,v:v?v[st.dir]:null}}).filter(o=>o.v!=null).sort((a,b)=>st.dir==="ask"?a.v-b.v:b.v-a.v);
+  document.getElementById("hd").innerHTML=vals.map(o=>'<circle cx="'+xp+'" cy="'+Y(o.v)+'" r="4.5" fill="var('+o.s.c+')" stroke="var(--soft)" stroke-width="2"/>').join("");
+  tip.innerHTML="<b>"+esc(fmtTime(r.ts))+"</b>"+vals.map(o=>'<span><em style="font-style:normal"><i style="background:var('+o.s.c+')"></i>'+esc(o.s.nm)+'</em><span class="num">'+o.v.toFixed(3)+'</span></span>').join("");
+  tip.style.display="block";const tw=tip.offsetWidth;tip.style.left=(xp+14+tw>W?xp-14-tw:xp+14)+"px";tip.style.top="10px"}
+function unhover(){tip.style.display="none";const xh=document.getElementById("xh");if(xh)xh.style.display="none";const hd=document.getElementById("hd");if(hd)hd.innerHTML=""}
+svg.addEventListener("pointermove",hover);svg.addEventListener("pointerleave",unhover);
+const ro=new ResizeObserver(()=>drawTrend());ro.observe(fig);
+
+function syncBtns(){document.querySelectorAll("[data-d]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.d===st.dir));document.querySelectorAll("[data-r]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.r===st.range))}
+function all(){syncBtns();renderNow();drawTrend()}
+document.querySelectorAll("[data-d]").forEach(b=>b.addEventListener("click",()=>{st.dir=b.dataset.d;save();all()}));
+document.querySelectorAll("[data-r]").forEach(b=>b.addEventListener("click",()=>{st.range=+b.dataset.r;save();all()}));
+$("amt").value=st.amt;$("amt").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(v>0){st.amt=v;save();renderNow()}});
+syncBtns();
+
+// 資料來自 GitHub Actions 每 30 分鐘提交的 data/rates.json
+const rb=$("refresh"),rm=$("rmsg");
+let lastTs="";
+async function load(manual){
+  rb.disabled=true;if(manual)rm.textContent="讀取中…";
+  try{const r=await fetch("data/rates.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
+    const rows=await r.json();st.rows=rows.filter(x=>x&&x.ts&&x.banks).sort((a,b)=>new Date(a.ts)-new Date(b.ts));
+    const t=st.rows.length?st.rows[st.rows.length-1].ts:"";
+    if(manual)rm.textContent=t&&t!==lastTs?"已載入最新資料":"目前已是最新資料";lastTs=t;all()}
+  catch(e){renderNow();rm.textContent="讀取資料失敗："+(e&&e.message||e)}
+  rb.disabled=false}
+rb.addEventListener("click",()=>load(true));
+// GitHub Pages 網址 https://<owner>.github.io/<repo>/ → 對應 repo 的 Actions 頁，可按 Run workflow 立即抓取
+{const m=location.hostname.match(/^([^.]+)\.github\.io$/),seg=location.pathname.split("/").filter(Boolean)[0];
+ const gh=$("ghrun");if(m&&seg&&gh){gh.href="https://github.com/"+m[1]+"/"+seg+"/actions/workflows/scrape.yml";gh.hidden=false}}
+if(window.__DEMO__){st.rows=window.__DEMO__;all()}
+else{load(false);setInterval(()=>load(false),5*60*1000)}
+}
+</script>
+</body>
+</html>
