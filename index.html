@@ -57,6 +57,9 @@ label.amt input{font:600 16px Archivo,sans-serif;width:9em;padding:9px 10px;min-
 .db{--lw:118px}
 @media(max-width:520px){.db{--lw:84px}}
 .row .bk{font-weight:700;font-size:15px;line-height:1.2}
+.stt{display:block;width:max-content;font-size:12px;font-weight:500;margin:3px 0 2px;padding:1px 6px;border:1px solid var(--ink);border-radius:4px}
+.stt.best{color:var(--red);border-color:var(--red)}.stt.na{color:var(--mut);border-color:var(--rule)}
+.row.off{opacity:.35;filter:grayscale(1)}
 .row .bk small{display:block;font-weight:400;color:var(--mut);font-size:13px}
 .track{position:relative;height:64px}
 .track .grid{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
@@ -94,6 +97,8 @@ svg text{font:13px Archivo,"Noto Sans TC",sans-serif;fill:var(--mut);paint-order
 footer{font-size:13px;color:var(--mut)}
 footer a{color:var(--ink)}
 footer ul{padding-left:18px;margin:6px 0}
+td.tl{text-align:left;min-width:150px;font-size:14px;line-height:1.5}
+#hours th:not(:first-child){text-align:left}#hours th:last-child{text-align:right}
 @media(max-width:600px){th,td{padding:8px 4px}table{font-size:14px}}
 </style>
 </head>
@@ -121,6 +126,13 @@ footer ul{padding-left:18px;margin:6px 0}
       <p class="note" id="tnote"></p>
     </div>
   </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>網銀／App 換匯時段與優惠時段</h2>
+  <p class="note" style="margin:0 0 10px">以新臺幣買賣美元、個人網銀或 App 為準（台灣時間）。「現在」欄依星期與時刻推算，未計國定假日與補班日。<span id="hnow"></span></p>
+  <div class="scroll"><table id="hours"></table></div>
+  <p class="note">整理自各銀行官網公告（兆豐取自新聞報導），2026/12 查詢；銀行可能隨時調整，交易前請以 App 顯示為準。</p>
 </div></section>
 
 <section class="band trendband"><div class="wrap">
@@ -172,10 +184,13 @@ function renderNow(){
   const errs=Object.keys(last.errors||{}).map(k=>NAME[k]||k);
   $("meta").innerHTML="最後更新 <b>"+esc(fmtTime(last.ts))+"</b>　每 30 分鐘自動更新　共 "+st.rows.length+" 筆紀錄"+(errs.length?"　<span style='color:var(--red)'>本次未取得："+esc(errs.join("、"))+"</span>":"");
   const L=BANKS.map(([k,name])=>({k,name,...(pick(last.banks?.[k])||{})})).filter(x=>x.bid!=null&&x.ask!=null);
-  const miss=BANKS.filter(([k])=>!L.find(x=>x.k===k)).map(b=>b[1]);
+  const CL=BANKS.filter(([k])=>last.banks?.[k]?.closed).map(([k,name])=>({k,name}));
+  const miss=BANKS.filter(([k])=>!L.find(x=>x.k===k)&&!CL.find(x=>x.k===k)).map(b=>b[1]);
+  const S=k=>CL.find(x=>x.k===k)?{s:"不可換",cls:"na"}:(window.FXNOW&&FXNOW[k]);
   if(!L.length){$("verdict").innerHTML="";$("db").innerHTML='<div class="empty">此類別沒有資料</div>';$("tbl").innerHTML="";return}
-  const bestAsk=L.reduce((a,b)=>b.ask<a.ask?b:a),worstAsk=L.reduce((a,b)=>b.ask>a.ask?b:a);
-  const bestBid=L.reduce((a,b)=>b.bid>a.bid?b:a),worstBid=L.reduce((a,b)=>b.bid<a.bid?b:a);
+  const LO=L.filter(x=>!(S(x.k)&&S(x.k).cls==="na")),LB=LO.length?LO:L;  // 只在目前可換匯的銀行中挑最划算
+  const bestAsk=LB.reduce((a,b)=>b.ask<a.ask?b:a),worstAsk=LB.reduce((a,b)=>b.ask>a.ask?b:a);
+  const bestBid=LB.reduce((a,b)=>b.bid>a.bid?b:a),worstBid=LB.reduce((a,b)=>b.bid<a.bid?b:a);
   const A=st.amt;
   $("title").textContent=bestAsk.k===bestBid.k?"現在買賣美元都選 "+bestAsk.name:"買美元選 "+bestAsk.name+"，賣美元選 "+bestBid.name;
   $("verdict").innerHTML=
@@ -187,20 +202,22 @@ function renderNow(){
   const P=v=>((v-lo)/(hi-lo)*100).toFixed(2)+"%";
   const srt=[...L].sort((a,b)=>(a.ask-a.bid)-(b.ask-b.bid));
   $("db").innerHTML='<div class="axis" style="position:relative;height:20px;display:block">'+ticks.map(t=>'<span class="num" style="position:absolute;left:'+P(t)+';transform:translateX(-50%)">'+t.toFixed(step<.1?2:1)+'</span>').join("")+'</div>'+
-   srt.map(x=>'<div class="row"><div class="bk">'+esc(x.name)+'<small>'+esc(x.tag)+'・價差 <span class="num">'+fx(x.ask-x.bid)+'</span></small></div><div class="track">'+
+   srt.map(x=>'<div class="row'+(S(x.k)&&S(x.k).cls==="na"?' off':'')+'"><div class="bk">'+esc(x.name)+(S(x.k)?'<span class="stt '+S(x.k).cls+'">'+S(x.k).s+'</span>':'')+'</div><div class="track">'+
     ticks.map(t=>'<div class="grid" style="left:'+P(t)+'"></div>').join("")+
     '<div class="bar" style="left:'+P(x.bid)+';width:calc('+P(x.ask)+' - '+P(x.bid)+')"></div>'+
     '<span class="tag t num'+(x===bestBid?" best":"")+'" style="left:'+P(x.bid)+'">'+fx(x.bid)+'</span>'+
     '<span class="tag b num'+(x===bestAsk?" best":"")+'" style="left:'+P(x.ask)+'">'+fx(x.ask)+'</span>'+
     '<div class="dot bid'+(x===bestBid?" best":"")+'" style="left:'+P(x.bid)+'" title="'+esc(x.name)+' 買進 '+fx(x.bid)+'"></div>'+
     '<div class="dot ask'+(x===bestAsk?" best":"")+'" style="left:'+P(x.ask)+'" title="'+esc(x.name)+' 賣出 '+fx(x.ask)+'"></div>'+
-   '</div></div>').join("");
+   '</div></div>').join("")+
+   CL.map(x=>'<div class="row off"><div class="bk">'+esc(x.name)+'<span class="stt na">不可換</span></div><div class="track"><span class="tag" style="left:50%;top:22px">非優惠時段，官網未提供網銀/App 匯率</span></div></div>').join("");
   // table
   const byAsk=[...L].sort((a,b)=>a.ask-b.ask);
   $("tbl").innerHTML='<caption>換 '+A.toLocaleString("zh-TW")+' 美元，各家差多少</caption><thead><tr><th>銀行</th><th>買進</th><th>賣出</th><th>買美元付</th><th>多付</th><th>賣美元拿</th><th>少拿</th></tr></thead><tbody>'+
-   byAsk.map(x=>'<tr><td>'+esc(x.name)+'</td><td class="num'+(x===bestBid?" best":"")+'">'+fx(x.bid)+'</td><td class="num'+(x===bestAsk?" best":"")+'">'+fx(x.ask)+'</td><td class="num">'+nt(x.ask*A)+'</td><td class="num'+(x===bestAsk?" best":"")+'">'+(x===bestAsk?"最低":Math.round((x.ask-bestAsk.ask)*A)?"+"+Math.round((x.ask-bestAsk.ask)*A).toLocaleString("zh-TW"):"同價")+'</td><td class="num">'+nt(x.bid*A)+'</td><td class="num'+(x===bestBid?" best":"")+'">'+(x===bestBid?"最高":Math.round((bestBid.bid-x.bid)*A)?"−"+Math.round((bestBid.bid-x.bid)*A).toLocaleString("zh-TW"):"同價")+'</td></tr>').join("")+
+   byAsk.map(x=>'<tr'+(LB.includes(x)?'':' style="opacity:.45"')+'><td>'+esc(x.name)+'</td><td class="num'+(x===bestBid?" best":"")+'">'+fx(x.bid)+'</td><td class="num'+(x===bestAsk?" best":"")+'">'+fx(x.ask)+'</td><td class="num">'+nt(x.ask*A)+'</td><td class="num'+(x===bestAsk?" best":"")+'">'+(x===bestAsk?"最低":!LB.includes(x)?"不可換":Math.round((x.ask-bestAsk.ask)*A)?"+"+Math.round((x.ask-bestAsk.ask)*A).toLocaleString("zh-TW"):"同價")+'</td><td class="num">'+nt(x.bid*A)+'</td><td class="num'+(x===bestBid?" best":"")+'">'+(x===bestBid?"最高":!LB.includes(x)?"不可換":Math.round((bestBid.bid-x.bid)*A)?"−"+Math.round((bestBid.bid-x.bid)*A).toLocaleString("zh-TW"):"同價")+'</td></tr>').join("")+
+   CL.map(x=>'<tr><td class="na">'+esc(x.name)+'</td><td class="na" colspan="6" style="text-align:left">目前不可換（非優惠時段）</td></tr>').join("")+
    (miss.length?'<tr><td class="na" colspan="7">'+esc(miss.join("、"))+'：本次未取得</td></tr>':"")+'</tbody>';
-  $("tnote").textContent="依銀行賣出由低到高排序。各銀行公告價，未含手續費。";
+  $("tnote").textContent="依銀行賣出由低到高排序。最低／最高只從目前可換匯的銀行中挑選（灰色＝目前不可換）。各銀行公告價，未含手續費。";
 }
 
 const svg=$("svg"),fig=$("fig"),tip=$("tip");let pts=null;
@@ -237,6 +254,7 @@ const ro=new ResizeObserver(()=>drawTrend());ro.observe(fig);
 
 function syncBtns(){document.querySelectorAll("[data-d]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.d===st.dir));document.querySelectorAll("[data-r]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.r===st.range))}
 function all(){syncBtns();renderNow();drawTrend()}
+window.addEventListener("fxnow",()=>{if(st.rows.length)renderNow()});
 document.querySelectorAll("[data-d]").forEach(b=>b.addEventListener("click",()=>{st.dir=b.dataset.d;save();all()}));
 document.querySelectorAll("[data-r]").forEach(b=>b.addEventListener("click",()=>{st.range=+b.dataset.r;save();all()}));
 $("amt").value=st.amt;$("amt").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(v>0){st.amt=v;save();renderNow()}});
@@ -259,6 +277,43 @@ rb.addEventListener("click",()=>load(true));
  const gh=$("ghrun");if(m&&seg&&gh){gh.href="https://github.com/"+m[1]+"/"+seg+"/actions/workflows/scrape.yml";gh.hidden=false}}
 if(window.__DEMO__){st.rows=window.__DEMO__;all()}
 else{load(false);setInterval(()=>load(false),5*60*1000)}
+}
+</script>
+<script>
+{
+const H=[
+ ["mega","兆豐銀行","營業時間＋營業日 16:30 至次營業日 08:00（含例假日），約 22 小時","無網銀優惠，以即期牌告成交","非營業時間每日上限等值 10 萬元",
+  (d,h,b)=>({open:!(b&&((h>=8&&h<9)||(h>=15.5&&h<16.5))),disc:null})],
+ ["esun","玉山銀行","全年 24 小時","營業日 09:00–23:00（其他時段以即期牌告承作）","單日累計 50 萬元以上限營業日 09:00–15:30",
+  (d,h,b)=>({open:true,disc:b&&h>=9&&h<23})],
+ ["richart","台新 Richart","24 小時（營業日 08:55–09:00 系統維護）","全時段皆有 Richart 優惠（匯率波動大時可能暫停）","週六 03:00 至週一 09:00 只能換美元",
+  (d,h,b)=>({open:!(b&&h>=8+55/60&&h<9),disc:!(b&&h>=8+55/60&&h<9)})],
+ ["cathay","國泰世華","營業日 09:00 至次日 02:00；其他時間僅能預約","同可換匯時段（美元減碼 3 分）","預約單於下一營業日開盤後成交",
+  (d,h,b)=>{const o=(b&&h>=9)||(d>=2&&d<=6&&h<2);return{open:o,disc:o,resv:!o}}],
+ ["line","LINE Bank","全年 24 小時","營業日 09:00–16:00 盤中價差較小；12 月每週三買美元另讓 4.5 分","盤後報價價差較大",
+  (d,h,b)=>({open:true,disc:b&&h>=9&&h<16,line:true})],
+ ["yuanta","元大銀行","週一 09:00 至週六 05:00","同可換匯時段（美元讓 3 分）","週六 05:00 至週一 09:00 不提供",
+  (d,h,b)=>{const o=(d===1&&h>=9)||(d>=2&&d<=5)||(d===6&&h<5);return{open:o,disc:o}}]
+];
+function tw(){const p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Taipei",weekday:"short",hour:"numeric",minute:"numeric",hourCycle:"h23"}).formatToParts(new Date()).map(x=>[x.type,x.value]));return{d:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday),h:+p.hour+(+p.minute)/60,s:p.weekday+" "+String(p.hour).padStart(2,"0")+":"+String(p.minute).padStart(2,"0")}}
+function render(){
+  const t=tw(),b=t.d>=1&&t.d<=5,wk="日一二三四五六"[t.d];
+  document.getElementById("hnow").textContent=" 目前台灣時間：週"+wk+" "+t.s.slice(4)+"。";
+  const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  let html='<tr><th>銀行</th><th style="text-align:left">可換匯時段</th><th style="text-align:left">優惠匯率時段</th><th style="text-align:left">備註</th><th>現在</th></tr>';
+  const now={};
+  for(const [k,n,a,dsc,note,f] of H){
+    const r=f(t.d,t.h,b);let s,cls="";
+    if(!r.open){s=r.resv?"不可換・可預約":"不可換";cls="na"}
+    else if(r.disc&&!r.line){s="可換・優惠";cls="best"}
+    else{s="可換・牌告"}
+    now[k]={s,cls};
+    html+=`<tr><td>${esc(n)}</td><td class="tl">${esc(a)}</td><td class="tl">${esc(dsc)}</td><td class="tl">${esc(note)}</td><td class="${cls}" style="white-space:nowrap">${s}</td></tr>`;
+  }
+  window.FXNOW=now;window.dispatchEvent(new Event("fxnow"));
+  document.getElementById("hours").innerHTML=html;
+}
+render();setInterval(render,60000);
 }
 </script>
 </body>

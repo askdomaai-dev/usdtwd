@@ -41,6 +41,9 @@ def esun():  # 網銀/App 優惠匯率
     r = next(x for x in d["Rates"] if x["CCY"] == "USD/TWD")
     m = re.search(r"\d+", r.get("UpdateTime") or "")
     upd = datetime.fromtimestamp(int(m.group()) / 1000, TW).isoformat(timespec="seconds") if m else None
+    if str(r.get("BuyIncreaseRate")).strip() in ("-", "", "None"):  # 非優惠時段（週末/夜間）官網顯示「-」
+        b, a = f(r["BBoardRate"]), f(r["SBoardRate"])  # 仍可換，以即期牌告承作
+        return {"bid": b, "ask": a, "kind": "即期牌告", "board_bid": b, "board_ask": a, "updated": upd}
     return {"bid": f(r["BuyIncreaseRate"]), "ask": f(r["SellDecreaseRate"]), "kind": "網銀/App優惠",
             "board_bid": f(r["BBoardRate"]), "board_ask": f(r["SBoardRate"]), "updated": upd}
 
@@ -104,6 +107,9 @@ def main():
     for k, fn in BANKS.items():
         try:
             r = fn()
+            if r.get("closed"):  # 目前不提供換匯，不算錯誤
+                res["banks"][k] = r
+                continue
             if not (25 < r["bid"] < 45 and 25 < r["ask"] < 45 and r["bid"] <= r["ask"]):
                 raise ValueError(f"implausible {r}")
             res["banks"][k] = r
